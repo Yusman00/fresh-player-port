@@ -1,0 +1,34 @@
+# The working tree is also a launcher instance. Only track project directories.
+/*
+!/.gitignore
+!/.gitattributes
+!/README.md
+!/common/
+!/licenses/
+!/tools/
+!/gradle/
+!/gradlew
+!/gradlew.bat
+!/fresh-player-port/
+!/fresh-player-port-neoforge-1.21.1/
+!/fresh-touch/
+
+.gradle/
+build/
+run/
+run-smoke/
+previous/
+.idea/
+.vscode/
+*.iml
+*.log
+*.backup*
+*.tmp
+.env*
+local.properties
+
+# Downloaded dependencies, local pack data and release artifacts.
+libs/
+dist/
+**/assets/freshplayerport/program.json
+FA+Player*.zip

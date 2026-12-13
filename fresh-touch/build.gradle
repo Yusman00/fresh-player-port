@@ -1,0 +1,150 @@
+buildscript { dependencies { classpath fileTree(dir: new File(gradle.gradleHomeDir,'lib'), include:'asm*.jar') } }
+plugins {
+    id 'java'
+    id 'net.neoforged.moddev' version '2.0.149'
+}
+import org.objectweb.asm.*
+import org.objectweb.asm.tree.*
+import org.objectweb.asm.commons.*
+import groovy.json.*
+
+version = '1.0.5-fpp.3'
+java.toolchain.languageVersion = JavaLanguageVersion.of(21)
+neoForge { version = '21.1.268' }
+def base = '../fresh-player-port-neoforge-1.21.1'
+def port = file("$base/build/libs/fresh-player-port-neoforge-1.21.1-0.1.1.jar")
+def animator = file("$base/libs/player-animation-lib-forge-2.0.4+1.21.1.jar")
+def upstream = [touch: file('libs/touch.jar'), core: file('libs/emf_compat_core_neoforge_1.21.1_2.4.0.jar')]
+def output = layout.buildDirectory.dir('adapted')
+def adapt = tasks.register('adapt') {
+    inputs.files(upstream.values(), 'build.gradle')
+    outputs.dir(output)
+    doLast {
+        def dir = output.get().asFile
+        delete dir
+        def emit = { path, bytes ->
+            def f = new File(dir,path)
+            f.parentFile.mkdirs()
+            f.bytes = bytes
+        }
+        def relocator = new Remapper() {
+            @Override String map(String name) {
+                name.replace('strm/emfcompat/core/', 'strm/touchnmotion/internal/')
+                    .replace('traben/entity_model_features/models/animation/state/EMFState','strm/touchnmotion/FreshBridge')
+            }
+        }
+        upstream.each { id, inputJar ->
+            zipTree(inputJar).visit { entry ->
+                if (entry.directory) return
+                String path = entry.path
+                if (path == 'touch_n_motion.mixins.json') {
+                    def cfg = new JsonSlurper().parse(entry.file)
+                    cfg.client.remove('compat.PackFootingMixin')
+                    cfg.client.addAll(['FreshRenderMixin','FreshSwingMixin','HorseParts'])
+                    emit(path,JsonOutput.toJson(cfg).bytes)
+                }
+                if (!path.endsWith('.class')) {
+                    if (id=='touch' && (path.startsWith('assets/') || path=='icon.png' || path=='pack.mcmeta')) emit(path,entry.file.bytes)
+                    if (path.toLowerCase().contains('license')) emit("licenses/${id}.txt",entry.file.bytes)
+                    return
+                }
+                if (id=='core' && (path.contains('/mixin/') || path.contains('EMFCompatAnimationHook') || path.contains('EMFCompatCoreMod') || path.contains('EMFCompatCoreClient'))) return
+                if (path.contains('PackFootingMixin') || path.contains('PlayerModelCheck') || path.contains('HorseSyncAnimationHook') || path.contains('TouchNMotionHook$')) return
+                def c = new ClassNode()
+                new ClassReader(entry.file.bytes).accept(c,0)
+                if (path.endsWith('/blockuse/BlockUse.class')) {
+                    // The crouch test uses (wheel(state) && centre != null) to choose
+                    // between the fixed axis and the moving grip. HandCrank also has
+                    // a centre, but is one-handed. Keep the null fallback and the
+                    // separate two-handed wheel checks intact.
+                    def collect = c.methods.find { it.name == 'collect' }
+                    def gates = collect.instructions.toArray().findAll { ins ->
+                        ins instanceof MethodInsnNode && ins.owner == c.name && ins.name == 'wheel' &&
+                            ins.previous.opcode == Opcodes.ALOAD && ins.next.opcode == Opcodes.IFEQ &&
+                            ins.next.next.opcode == Opcodes.ALOAD && ins.next.next.next.opcode == Opcodes.IFNULL &&
+                            ins.next.label == ins.next.next.next.label
+                    }
+                    if (gates.size() != 1) throw new GradleException('Expected one crouching wheel height check in BlockUse.collect')
+                    def gate = gates.first()
+                    collect.instructions.remove(gate.previous)
+                    collect.instructions.remove(gate.next)
+                    collect.instructions.remove(gate)
+
+                    // Apply the same retention rule to hand selection and final grip validation.
+                    c.methods.findAll { it.name in ['reaches', 'collect'] }.each { m ->
+                        m.instructions.toArray().each { ins ->
+                            if (ins instanceof MethodInsnNode && ins.owner.endsWith('/ContactReach') && ins.name == 'accepts') {
+                                ins.owner = 'strm/touchnmotion/FreshBridge'
+                                ins.name = 'blockReach'
+                            }
+                        }
+                    }
+                }
+                // NeoForge 1.21.1 narrows cape and elytra layer render arguments
+                // to AbstractClientPlayer; upstream callbacks still declare LivingEntity.
+                if (path.endsWith('/FreshCapeMixin.class') || path.endsWith('/FreshElytraMixin.class')) {
+                    c.methods.each { m ->
+                        m.desc = m.desc.replace('Lnet/minecraft/world/entity/LivingEntity;', 'Lnet/minecraft/client/player/AbstractClientPlayer;')
+                    }
+                }
+                c.innerClasses.removeAll { it.name.endsWith('/TouchNMotionHook$Drawn') }
+                // The original registration probes EMFMath and installs EMF-only deck variables.
+                if (path.endsWith('/Anchor.class') && c.name.startsWith('strm/touchnmotion/')) {
+                    c.methods.findAll { it.name=='register' }.each { m ->
+                        m.instructions.clear(); m.tryCatchBlocks.clear(); m.localVariables?.clear()
+                        m.instructions.add(new InsnNode(Opcodes.RETURN))
+                    }
+                }
+                if (path.endsWith('/TouchNMotionHook.class')) {
+                    c.superName='java/lang/Object'
+                    c.fields.clear(); c.innerClasses.clear(); c.nestMembers=null
+                    c.methods.removeAll { it.name!='applyAllParts' }
+                    c.methods[0].access = Opcodes.ACC_PUBLIC | Opcodes.ACC_STATIC
+                }
+                if (path.endsWith('/BodyStates.class')) c.methods.removeAll { it.name.contains('registerVariables') || it.name=='current' }
+                if (path.endsWith('/ClientInit.class') || path.endsWith('/HorseSync.class')) {
+                    c.methods.each { m ->
+                        m.instructions.toArray().each { ins ->
+                            if (!(ins instanceof MethodInsnNode)) return
+                            // The stripped TouchNMotionHook has no registration method; don't
+                            // redirect its EMF-only registration call to FreshBridge.register().
+                            if (ins.owner.endsWith('/TouchNMotionHook') && ins.name == 'register') {
+                                m.instructions.remove(ins)
+                                return
+                            }
+                            if (ins.owner.endsWith('/PlayerModelCheck') || ins.owner.endsWith('/HorseSyncAnimationHook')) m.instructions.remove(ins)
+                            else if (ins.owner.endsWith('/TouchNMotionHook') || ins.owner.endsWith('/TouchNMotionHook$Drawn')) ins.owner='strm/touchnmotion/FreshBridge'
+                        }
+                    }
+                }
+                def writer = new ClassWriter(0)
+                c.accept(new ClassRemapper(writer,relocator))
+                emit(relocator.map(path),writer.toByteArray())
+            }
+        }
+    }
+}
+dependencies {
+    compileOnly files(output).builtBy(adapt)
+    compileOnly files(port, animator)
+}
+jar {
+    from(output)
+    dependsOn adapt
+    from(files('../licenses/GPL-3.0.txt', 'NOTICE.txt')) { into 'META-INF' }
+}
+
+def addonJar = tasks.named('jar')
+tasks.register('copyAddonJar', Copy) {
+    dependsOn addonJar
+    from(addonJar.map { it.archiveFile })
+    from('README.md')
+    into(layout.projectDirectory.dir('dist'))
+}
+tasks.register('packageAddon', Zip) {
+    dependsOn tasks.named('copyAddonJar')
+    archiveFileName = 'Fresh-Touch-NeoForge-1.21.1.zip'
+    destinationDirectory = layout.projectDirectory.dir('dist')
+    from(addonJar.map { it.archiveFile })
+    from(port, animator, 'README.md', 'NOTICE.txt', '../licenses/GPL-3.0.txt', '../licenses/Player-Animator-MIT.txt')
+}

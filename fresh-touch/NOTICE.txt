@@ -1,0 +1,18 @@
+Fresh Touch 1.0.5-fpp.3 for Minecraft 1.21.1
+
+STRadaT owns the original Touch'n Motion 1.0.5 and EMF Compat Core 2.4.0.
+Fresh Touch is an unofficial modification by Yusman00, dated 2026-12-13.
+It integrates player poses with Fresh Player Port, replaces EMF hooks,
+relocates the core classes and adjusts grip and crouching behavior.
+The modified add-on is distributed under the GNU General Public License
+version 3, without warranty. See GPL-3.0.txt for the full terms.
+
+Upstream source and license
+https://github.com/victorkozhokin/emf-compat/tree/v2.4.0
+
+Changes, build scripts and corresponding source downloads
+https://github.com/Yusman00/fresh-player-port/releases/tag/fresh-touch-1.0.5-fpp.3
+
+All rights to the original Fresh Animations content belong to FreshLX.
+The Player Extension resource pack is distributed separately by its author.
+https://modrinth.com/resourcepack/fa-player-extension/version/Wj7NeGjP

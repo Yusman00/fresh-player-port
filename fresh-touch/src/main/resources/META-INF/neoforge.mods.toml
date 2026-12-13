@@ -1,0 +1,27 @@
+modLoader="javafml"
+loaderVersion="[4,)"
+license="GPL-3.0"
+[[mods]]
+modId="touch_n_motion"
+version="1.0.5-fpp.3"
+displayName="Fresh Touch"
+authors="STRadaT (original Touch'n Motion and EMF Compat Core), Yusman00 (unofficial adaptation)"
+description='''Procedural contact, grounding and motion for Fresh Player Port. Adapted from Touch'n Motion 1.0.5 and EMF Compat Core 2.4.0.'''
+[[mixins]]
+config="touch_n_motion.mixins.json"
+[[dependencies.touch_n_motion]]
+modId="freshplayerport"
+type="required"
+versionRange="[0.1.1,)"
+ordering="AFTER"
+side="CLIENT"
+[[dependencies.touch_n_motion]]
+modId="minecraft"
+type="required"
+versionRange="[1.21.1,1.21.2)"
+side="BOTH"
+[[dependencies.touch_n_motion]]
+modId="neoforge"
+type="required"
+versionRange="[21.1.150,21.2)"
+side="BOTH"

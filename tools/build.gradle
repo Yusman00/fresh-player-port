@@ -1,0 +1,60 @@
+import java.nio.file.Files
+import java.security.MessageDigest
+
+// Use the authors' published files, including the optional smoke test dependencies.
+def modrinth = 'https://cdn.modrinth.com/data'
+def upstream = 'https://github.com/victorkozhokin/emf-compat/releases/download/v2.4.0'
+def forge = '../fresh-player-port/libs'
+def neo = '../fresh-player-port-neoforge-1.21.1/libs'
+def touch = '../fresh-touch/libs'
+
+def fetch = { String directory, String url, String sha256, String name = null ->
+    def target = file("${directory}/${name ?: url.tokenize('/').last().replace('%2B', '+')}")
+    def digest = { File f -> MessageDigest.getInstance('SHA-256').digest(f.bytes).encodeHex().toString() }
+    if (target.isFile()) {
+        if (digest(target) != sha256) throw new GradleException("Unexpected SHA-256 for $target. Move it aside before retrying.")
+        return
+    }
+    if (gradle.startParameter.offline) throw new GradleException("Missing $target. Run setup online first.")
+    target.parentFile.mkdirs()
+    def tmp = File.createTempFile('download-', '.tmp', target.parentFile)
+    try {
+        logger.lifecycle("Downloading ${target.name}")
+        def connection = new URI(url).toURL().openConnection()
+        connection.connectTimeout = 15000
+        connection.readTimeout = 60000
+        connection.setRequestProperty('User-Agent', 'Yusman00/fresh-player-port (Gradle setup)')
+        connection.inputStream.withCloseable { input -> tmp.withOutputStream { it << input } }
+        if (digest(tmp) != sha256) throw new GradleException("SHA-256 mismatch for $url")
+        Files.move(tmp.toPath(), target.toPath())
+    } finally {
+        tmp.delete()
+    }
+}
+
+tasks.register('setupForge') {
+    doLast {
+        fetch(forge, "$modrinth/gedNE4y2/versions/xe2EVE6q/player-animation-lib-forge-1.0.2-rc1%2B1.20.jar", '90d9965cb9efdbda29fdc5610be3914cf7008bf5c392ff34f7ab25f96a852691')
+        fetch(forge, "$modrinth/5sy6g3kz/versions/rnhiaw3t/bettercombat-forge-1.9.0%2B1.20.1.jar", '49c69dccf2c641246b4e3deca81ebac21f0ee119e81fc713b838b8e33569eea1')
+        fetch(forge, "$modrinth/9s6osm5g/versions/t8TXrZvZ/cloth-config-11.1.136-forge.jar", '1e895e85cf5b1e1905ef3178ec155c8badfe22a1577b92c09143a5aa1f4ce0f2')
+        fetch(forge, "$modrinth/sk9rgfiA/versions/UTbfe5d1/embeddium-0.3.31%2Bmc1.20.1.jar", 'eed3d1325f2acc2fd4e69bb495e5ccb91d962126ac5330f0582ebc2a3daf47fb')
+    }
+}
+
+tasks.register('setupNeoForge') {
+    doLast {
+        fetch(neo, "$modrinth/gedNE4y2/versions/HJZB6bmA/player-animation-lib-forge-2.0.4%2B1.21.1.jar", 'dbe5de45f5cd60c0e5e47af14e6d564534a98456e973cf670cb881f6938eee92')
+        fetch(neo, "$modrinth/5sy6g3kz/versions/VhIOvcXP/bettercombat-neoforge-2.4.0%2B1.21.1.jar", '0446e9faa98b764ba010ac31e337d14ac96bbb2fbfeff9b599e1efd510dfde5a')
+        fetch(neo, "$modrinth/9s6osm5g/versions/izKINKFg/cloth-config-15.0.140-neoforge.jar", '65e722e0d98431a07c45f8bdd8d529a217cc8c175fde1740248bd5c1b4f3c0d4')
+    }
+}
+
+tasks.register('setupTouch') {
+    dependsOn 'setupNeoForge'
+    doLast {
+        fetch(touch, "$upstream/touch_n_motion_neoforge_1.21.1_1.0.5.jar", 'c17d3b7827e4c1f581d890c42dcef73901a17994006ce946908abe27ba3313b9', 'touch.jar')
+        fetch(touch, "$upstream/emf_compat_core_neoforge_1.21.1_2.4.0.jar", '5aa9a2a1f7fc45e78619f96aacebd7b946cc6b02d191afdb104a5999b5cd9c7c')
+    }
+}
+
+tasks.register('setup') { dependsOn 'setupForge', 'setupTouch' }

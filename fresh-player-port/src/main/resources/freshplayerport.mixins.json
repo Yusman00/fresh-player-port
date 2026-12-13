@@ -1,0 +1,9 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "local.freshplayer.mixin",
+  "compatibilityLevel": "JAVA_17",
+  "refmap": "freshplayerport.refmap.json",
+  "client": ["ElytraModelMixin", "CapeLayerMixin", "FirstPersonHandMixin", "HumanoidLegScaleMixin", "PlayerModelAccessor"],
+  "injectors": { "defaultRequire": 1 }
+}

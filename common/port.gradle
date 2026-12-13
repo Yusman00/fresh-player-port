@@ -1,0 +1,51 @@
+sourceSets.main.java.srcDir '../common/src/main/java'
+sourceSets.test.java.srcDir '../common/src/test/java'
+processResources { exclude 'assets/freshplayerport/program.json' }
+
+test {
+    useJUnitPlatform()
+    def pack = file(System.getenv('FRESH_PLAYER_PACK') ?: 'run-smoke/resourcepacks/FA+Player-v1.1.zip')
+    inputs.files(pack).withPropertyName('playerExtension')
+    systemProperty 'freshplayer.pack', pack.absolutePath
+}
+
+def forge = plugins.hasPlugin('net.minecraftforge.gradle')
+def platform = forge ? 'Forge-1.20.1' : 'NeoForge-1.21.1'
+def animator = forge ? '1.0.2-rc1+1.20' : '2.0.4+1.21.1'
+def portJar = tasks.named('jar', Jar).flatMap { it.archiveFile }
+
+tasks.register('verifyPort') {
+    dependsOn forge ? 'reobfJar' : 'jar'
+    inputs.file(portJar)
+    doLast {
+        new java.util.zip.ZipFile(portJar.get().asFile).withCloseable { zip ->
+            def required = ['freshplayerport.mixins.json', 'FRESH-LICENSE.txt',
+                            'local/freshplayer/FreshAnimation.class', 'local/freshplayer/AnimationProgram.class',
+                            forge ? 'META-INF/mods.toml' : 'META-INF/neoforge.mods.toml']
+            required.each { name ->
+                if (!zip.getEntry(name)) throw new GradleException("Missing packaged file: $name")
+            }
+            if (zip.entries().any { it.name =~ /smoke\/|program\.json$|\.(jem|jpm|zip)$/ }) {
+                throw new GradleException('Unexpected test classes or bundled animation data')
+            }
+            if (forge) {
+                def entry = zip.getEntry('freshplayerport.refmap.json')
+                def mappings = entry ? zip.getInputStream(entry).getText('UTF-8') : ''
+                if (!mappings.contains('m_6973_') || !mappings.contains('m_117775_')) {
+                    throw new GradleException('Missing production mixin mappings')
+                }
+            } else if (zip.getEntry('local/freshplayer/mixin/HumanoidLegScaleMixin.class')) {
+                throw new GradleException('Unexpected Forge leg scale mixin')
+            }
+        }
+    }
+}
+
+tasks.register('packagePort', Zip) {
+    dependsOn 'verifyPort', 'test'
+    archiveFileName = "Fresh-Player-Port-${platform}.zip"
+    destinationDirectory = layout.projectDirectory.dir('dist')
+    from(portJar)
+    from("libs/player-animation-lib-forge-${animator}.jar")
+    from('README.md', 'VALIDATION.md', '../licenses/Player-Animator-MIT.txt')
+}

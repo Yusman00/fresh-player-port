@@ -1,0 +1,7 @@
+modLoader="javafml"
+loaderVersion="[4,)"
+license="Private test harness"
+[[mods]]
+modId="freshplayersmoke"
+version="1"
+displayName="Fresh Player runtime test harness"

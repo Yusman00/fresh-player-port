@@ -1,0 +1,43 @@
+plugins {
+    id 'java'
+    id 'net.neoforged.moddev' version '2.0.149'
+}
+
+group = 'local.freshplayer'
+version = '0.1.1'
+base.archivesName = 'fresh-player-port-neoforge-1.21.1'
+java.toolchain.languageVersion = JavaLanguageVersion.of(21)
+
+sourceSets {
+    smoke {
+        compileClasspath += sourceSets.main.output + sourceSets.main.compileClasspath
+        runtimeClasspath += sourceSets.main.output + sourceSets.main.runtimeClasspath
+    }
+}
+
+neoForge {
+    version = '21.1.268'
+    mods {
+        freshplayerport { sourceSet sourceSets.main }
+        freshplayersmoke { sourceSet sourceSets.smoke }
+    }
+    runs {
+        client { client(); gameDirectory = file('run') }
+        smoke {
+            client()
+            gameDirectory = file('run-smoke')
+            sourceSet = sourceSets.smoke
+            loadedMods = [mods.freshplayerport, mods.freshplayersmoke]
+        }
+    }
+}
+
+repositories { mavenCentral() }
+dependencies {
+    implementation files('libs/player-animation-lib-forge-2.0.4+1.21.1.jar')
+    runtimeOnly files('libs/bettercombat-neoforge-2.4.0+1.21.1.jar', 'libs/cloth-config-15.0.140-neoforge.jar')
+    testImplementation 'org.junit.jupiter:junit-jupiter:5.10.2'
+    testImplementation 'com.google.code.gson:gson:2.10.1'
+}
+tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
+apply from: '../common/port.gradle'

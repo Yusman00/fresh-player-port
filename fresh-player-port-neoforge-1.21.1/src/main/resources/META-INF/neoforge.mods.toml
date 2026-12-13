@@ -1,0 +1,32 @@
+modLoader="javafml"
+loaderVersion="[4,)"
+license="Original animations copyright FreshLX. See FRESH-LICENSE.txt."
+
+[[mods]]
+modId="freshplayerport"
+version="0.1.1"
+displayName="Fresh Player Port"
+authors="FreshLX (original animations), Yusman00 (unofficial integration)"
+description='''Unofficial Player Animator integration. Place FreshLX's original FA+Player-v1.1.zip in resourcepacks and restart Minecraft.'''
+
+[[mixins]]
+config="freshplayerport.mixins.json"
+
+[[dependencies.freshplayerport]]
+modId="neoforge"
+type="required"
+versionRange="[21.1.150,21.2)"
+ordering="NONE"
+side="CLIENT"
+[[dependencies.freshplayerport]]
+modId="minecraft"
+type="required"
+versionRange="[1.21.1,1.21.2)"
+ordering="NONE"
+side="CLIENT"
+[[dependencies.freshplayerport]]
+modId="playeranimator"
+type="required"
+versionRange="[2.0.4,3)"
+ordering="AFTER"
+side="CLIENT"
